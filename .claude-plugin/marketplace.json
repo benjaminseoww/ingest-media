@@ -4,7 +4,7 @@
     "description": "Give Claude a media input. /ingest-media downloads, extracts scene-change frames, microscopes the 0-10s hook, transcribes, and optionally auto-saves to your Obsidian vault."
   },
   "owner": {
-    "name": "taoufik"
+    "name": "benjaminseoww"
   },
   "plugins": [
     {
