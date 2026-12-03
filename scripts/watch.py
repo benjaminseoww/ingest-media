@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""/watch entry point: download video, extract frames, parse transcript.
+"""/ingest-media entry point: download video, extract frames, parse transcript.
 
 Prints a markdown report to stdout listing frame paths + transcript. Claude
 then Reads each frame path to see the video.
@@ -29,7 +29,7 @@ from whisper import load_api_key, transcribe_video  # noqa: E402
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        prog="watch",
+        prog="ingest-media",
         description="Download a video, extract auto-scaled frames, and surface the transcript.",
     )
     ap.add_argument("source", help="Video URL or local file path")
@@ -54,7 +54,7 @@ def main() -> int:
         "--intent",
         type=str,
         default="",
-        help="Why the user wants to watch this video. Shapes report.md TL;DR + entity emphasis.",
+        help="Why the user wants this media ingested. Shapes report.md TL;DR + entity emphasis.",
     )
     ap.add_argument(
         "--no-scene-change",
@@ -73,12 +73,12 @@ def main() -> int:
     if args.out_dir:
         work = Path(args.out_dir).expanduser().resolve()
     else:
-        work = Path(tempfile.mkdtemp(prefix="watch-"))
+        work = Path(tempfile.mkdtemp(prefix="ingest-media-"))
     work.mkdir(parents=True, exist_ok=True)
-    print(f"[watch] working dir: {work}", file=sys.stderr)
+    print(f"[ingest-media] working dir: {work}", file=sys.stderr)
 
     print(
-        "[watch] downloading via yt-dlp…" if is_url(args.source) else "[watch] using local file…",
+        "[ingest-media] downloading via yt-dlp…" if is_url(args.source) else "[ingest-media] using local file…",
         file=sys.stderr,
     )
     dl = download(args.source, work / "download")
@@ -114,11 +114,11 @@ def main() -> int:
         f"{format_time(effective_start)}-{format_time(effective_end)} ({effective_duration:.1f}s)"
         if focused else f"full {effective_duration:.1f}s"
     )
-    print(f"[watch] extracting ~{target} frames at {fps:.3f} fps over {scope}…", file=sys.stderr)
+    print(f"[ingest-media] extracting ~{target} frames at {fps:.3f} fps over {scope}…", file=sys.stderr)
 
     use_scene = (not args.no_scene_change) and not focused and args.fps is None
     if use_scene:
-        print("[watch] extracting scene-change frames (one per shot)…", file=sys.stderr)
+        print("[ingest-media] extracting scene-change frames (one per shot)…", file=sys.stderr)
         frames = extract_scene_change(
             video_path,
             work / "frames",
@@ -158,7 +158,7 @@ def main() -> int:
 
     # Hook microscope: dense pass over [0, 10s] when not in focused mode.
     if (not args.no_hook_microscope) and (not focused) and full_duration >= 30.0:
-        print("[watch] running hook microscope on first 10s…", file=sys.stderr)
+        print("[ingest-media] running hook microscope on first 10s…", file=sys.stderr)
         hook_backend, hook_key = (None, None)
         if not args.no_whisper:
             hook_backend, hook_key = load_api_key(args.whisper)
@@ -181,7 +181,7 @@ def main() -> int:
             transcript_text = format_transcript(transcript_segments)
             transcript_source = "captions"
         except Exception as exc:
-            print(f"[watch] subtitle parse failed: {exc}", file=sys.stderr)
+            print(f"[ingest-media] subtitle parse failed: {exc}", file=sys.stderr)
 
     if not transcript_segments and not args.no_whisper:
         backend, api_key = load_api_key(args.whisper)
@@ -197,7 +197,7 @@ def main() -> int:
                 transcript_text = format_transcript(transcript_segments)
                 transcript_source = f"whisper ({used_backend})"
             except SystemExit as exc:
-                print(f"[watch] whisper fallback failed: {exc}", file=sys.stderr)
+                print(f"[ingest-media] whisper fallback failed: {exc}", file=sys.stderr)
         else:
             hint = (
                 f"--whisper {args.whisper} was set but the matching API key is missing"
@@ -206,7 +206,7 @@ def main() -> int:
             )
             setup_py = SCRIPT_DIR / "setup.py"
             print(
-                f"[watch] {hint} — run `python3 {setup_py}` to enable the Whisper fallback",
+                f"[ingest-media] {hint} — run `python3 {setup_py}` to enable the Whisper fallback",
                 file=sys.stderr,
             )
 
@@ -229,7 +229,7 @@ def main() -> int:
     )
 
     print()
-    print("# watch: video report")
+    print("# ingest-media: video report")
     print()
     print(f"- **Source:** {args.source}")
     if info.get("title"):

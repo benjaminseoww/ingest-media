@@ -34,7 +34,7 @@ class TestSceneChange(unittest.TestCase):
     def setUp(self):
         if shutil.which("ffmpeg") is None:
             self.skipTest("ffmpeg not available")
-        self.tmp = Path(tempfile.mkdtemp(prefix="watch-test-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="ingest-media-test-"))
         self.video = _make_test_video(self.tmp / "input.mp4", seconds=6)
 
     def tearDown(self):

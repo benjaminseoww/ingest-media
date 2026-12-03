@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Setup / preflight for /watch.
+"""Setup / preflight for /ingest-media.
 
 Modes:
   setup.py --check      Silent preflight. Exit 0 if ready, 2/3/4 on failure.
@@ -8,10 +8,10 @@ Modes:
 
 Design:
 - Silent on success: --check exits 0 with no output when everything's ready so
-  that /watch doesn't spam "setup is complete" on every turn.
+  that /ingest-media doesn't spam "setup is complete" on every turn.
 - Idempotent: re-running the installer is safe — it never clobbers existing
   keys and only appends missing ones.
-- SETUP_COMPLETE=true in ~/.config/watch/.env tells us the user has been
+- SETUP_COMPLETE=true in ~/.config/ingest-media/.env tells us the user has been
   through a successful installer run at least once.
 - Never sudo. On macOS, auto-install via brew. Elsewhere, print exact commands.
 - Never write an API key to disk automatically — only scaffold placeholders.
@@ -28,12 +28,12 @@ from pathlib import Path
 
 
 REQUIRED_BINARIES = ["ffmpeg", "ffprobe", "yt-dlp"]
-CONFIG_DIR = Path.home() / ".config" / "watch"
+CONFIG_DIR = Path.home() / ".config" / "ingest-media"
 CONFIG_FILE = CONFIG_DIR / ".env"
-ENV_TEMPLATE = """# /watch API configuration
+ENV_TEMPLATE = """# /ingest-media API configuration
 #
 # Whisper transcription fallback — used only when yt-dlp cannot get captions
-# (or when you point /watch at a local file with no subtitles).
+# (or when you point /ingest-media at a local file with no subtitles).
 #
 # Groq is preferred: it runs whisper-large-v3 at a fraction of OpenAI's price
 # and is faster in practice. OpenAI is the compatible fallback.
@@ -41,7 +41,7 @@ ENV_TEMPLATE = """# /watch API configuration
 # Get a Groq key:  https://console.groq.com/keys
 # Get an OpenAI key:  https://platform.openai.com/api-keys
 #
-# Leave both blank to disable Whisper — /watch will still work, but videos
+# Leave both blank to disable Whisper — /ingest-media will still work, but videos
 # without native captions will come back frames-only.
 
 GROQ_API_KEY=
@@ -63,7 +63,7 @@ def _check_file_permissions(path: Path) -> None:
         mode = path.stat().st_mode
         if mode & 0o044:
             sys.stderr.write(
-                f"[watch] WARNING: {path} is readable by other users. "
+                f"[ingest-media] WARNING: {path} is readable by other users. "
                 f"Run: chmod 600 {path}\n"
             )
             sys.stderr.flush()
@@ -109,7 +109,7 @@ def is_first_run() -> bool:
 
 
 def _scaffold_env() -> bool:
-    """Create ~/.config/watch/.env with placeholders if missing."""
+    """Create ~/.config/ingest-media/.env with placeholders if missing."""
     if CONFIG_FILE.exists():
         return False
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -241,7 +241,7 @@ def cmd_check() -> int:
         parts.append("no Whisper API key (GROQ_API_KEY or OPENAI_API_KEY)")
     installer = Path(__file__).resolve()
     sys.stderr.write(
-        f"[watch] setup incomplete ({'; '.join(parts)}). "
+        f"[ingest-media] setup incomplete ({'; '.join(parts)}). "
         f"Run: python3 {installer}\n"
     )
     sys.stderr.flush()
@@ -298,7 +298,7 @@ def cmd_install() -> int:
         _write_setup_complete()
         print(f"[setup] ready. whisper backend: {backend}")
         if installed_deps:
-            print("[setup] installed dependencies; /watch is fully set up.")
+            print("[setup] installed dependencies; /ingest-media is fully set up.")
         return 0
 
     print("")
@@ -308,7 +308,7 @@ def cmd_install() -> int:
     print("    GROQ_API_KEY=...    (preferred — cheaper, faster; get one at console.groq.com/keys)")
     print("    OPENAI_API_KEY=...  (fallback; get one at platform.openai.com/api-keys)")
     print("")
-    print("  Without a key, /watch still works but videos without captions come back frames-only.")
+    print("  Without a key, /ingest-media still works but videos without captions come back frames-only.")
     return 3
 
 

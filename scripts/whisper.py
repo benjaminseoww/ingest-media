@@ -61,7 +61,7 @@ def load_api_key(preferred: str | None = None) -> tuple[str, str] | tuple[None, 
         return None
 
     dotenv_paths = [
-        Path.home() / ".config" / "watch" / ".env",
+        Path.home() / ".config" / "ingest-media" / ".env",
         Path.cwd() / ".env",
     ]
 
@@ -115,7 +115,7 @@ def _build_multipart(fields: dict[str, str], file_path: Path) -> tuple[bytes, st
     Whisper's multipart upload is small and predictable — doing it by hand
     keeps us on pure stdlib instead of pulling requests/groq/openai SDKs.
     """
-    boundary = f"----WatchBoundary{uuid.uuid4().hex}"
+    boundary = f"----IngestMediaBoundary{uuid.uuid4().hex}"
     eol = b"\r\n"
     buf = io.BytesIO()
 
@@ -169,7 +169,7 @@ def _post_whisper(
         # Groq sits behind Cloudflare — the default `Python-urllib/3.x` UA
         # trips WAF rule 1010 (403) before auth even runs. Any non-default
         # UA clears it; we identify honestly.
-        "User-Agent": "watch-skill/1.0 (+claude-code; python-urllib)",
+        "User-Agent": "ingest-media-skill/1.0 (+claude-code; python-urllib)",
     }
 
     context = ssl.create_default_context()
@@ -200,7 +200,7 @@ def _post_whisper(
 
             if attempt < MAX_ATTEMPTS - 1:
                 print(
-                    f"[watch] whisper HTTP {exc.code} — retrying in {delay:.1f}s "
+                    f"[ingest-media] whisper HTTP {exc.code} — retrying in {delay:.1f}s "
                     f"(attempt {attempt + 2}/{MAX_ATTEMPTS})",
                     file=sys.stderr,
                 )
@@ -211,7 +211,7 @@ def _post_whisper(
             if attempt < MAX_ATTEMPTS - 1:
                 delay = RETRY_BASE_DELAY * (attempt + 1)
                 print(
-                    f"[watch] whisper network error ({type(exc).__name__}: {exc}) — "
+                    f"[ingest-media] whisper network error ({type(exc).__name__}: {exc}) — "
                     f"retrying in {delay:.1f}s (attempt {attempt + 2}/{MAX_ATTEMPTS})",
                     file=sys.stderr,
                 )
@@ -291,14 +291,14 @@ def transcribe_video(
         setup_py = Path(__file__).resolve().parent / "setup.py"
         raise SystemExit(
             "No Whisper API key available. Set GROQ_API_KEY (preferred) or OPENAI_API_KEY "
-            "in the environment or in ~/.config/watch/.env. "
+            "in the environment or in ~/.config/ingest-media/.env. "
             f"Run `python3 {setup_py}` to configure."
         )
 
-    print(f"[watch] extracting audio for Whisper ({backend})…", file=sys.stderr)
+    print(f"[ingest-media] extracting audio for Whisper ({backend})…", file=sys.stderr)
     audio_path = extract_audio(video_path, audio_out)
     size_kb = audio_path.stat().st_size / 1024
-    print(f"[watch] audio: {size_kb:.0f} kB — uploading to {backend} Whisper…", file=sys.stderr)
+    print(f"[ingest-media] audio: {size_kb:.0f} kB — uploading to {backend} Whisper…", file=sys.stderr)
 
     if backend == "groq":
         response = _post_whisper(GROQ_ENDPOINT, api_key, GROQ_MODEL, audio_path)
@@ -311,7 +311,7 @@ def transcribe_video(
     if not segments:
         raise SystemExit("Whisper returned no transcript segments")
 
-    print(f"[watch] transcribed {len(segments)} segments via {backend}", file=sys.stderr)
+    print(f"[ingest-media] transcribed {len(segments)} segments via {backend}", file=sys.stderr)
     return segments, backend
 
 

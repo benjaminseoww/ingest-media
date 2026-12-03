@@ -14,7 +14,7 @@ from report import write_report  # noqa: E402
 class TestReport(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="watch-report-test-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="ingest-media-report-test-"))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
