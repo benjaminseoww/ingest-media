@@ -30,12 +30,6 @@ from pathlib import Path
 REQUIRED_BINARIES = ["ffmpeg", "ffprobe", "yt-dlp"]
 CONFIG_DIR = Path.home() / ".config" / "ingest-media"
 CONFIG_FILE = CONFIG_DIR / ".env"
-# Pre-rename location. Still read so existing keys keep working; when only the
-# legacy file exists, it stays the active config (no silent migration).
-LEGACY_CONFIG_FILE = Path.home() / ".config" / "watch" / ".env"
-if not CONFIG_FILE.exists() and LEGACY_CONFIG_FILE.exists():
-    CONFIG_DIR = LEGACY_CONFIG_FILE.parent
-    CONFIG_FILE = LEGACY_CONFIG_FILE
 ENV_TEMPLATE = """# /ingest-media API configuration
 #
 # Whisper transcription fallback — used only when yt-dlp cannot get captions

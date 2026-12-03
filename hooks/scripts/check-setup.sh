@@ -5,11 +5,6 @@
 set -euo pipefail
 
 CONFIG_FILE="$HOME/.config/ingest-media/.env"
-# Fall back to the pre-rename location so existing keys keep working.
-LEGACY_CONFIG_FILE="$HOME/.config/watch/.env"
-if [[ ! -f "$CONFIG_FILE" && -f "$LEGACY_CONFIG_FILE" ]]; then
-  CONFIG_FILE="$LEGACY_CONFIG_FILE"
-fi
 
 # Warn if the secrets file has loose permissions.
 if [[ -f "$CONFIG_FILE" ]]; then
@@ -57,7 +52,7 @@ fi
 if [[ -z "$HAS_FFMPEG" || -z "$HAS_YTDLP" ]]; then
   echo "/ingest-media: needs ffmpeg + yt-dlp. Run \`python3 \$CLAUDE_PLUGIN_ROOT/scripts/setup.py\` once to install and scaffold config."
 elif [[ -z "$HAS_GROQ" && -z "$HAS_OPENAI" ]]; then
-  echo "/ingest-media: ready for videos with native captions. Add GROQ_API_KEY (preferred) or OPENAI_API_KEY to $CONFIG_FILE to unlock Whisper fallback."
+  echo "/ingest-media: ready for videos with native captions. Add GROQ_API_KEY (preferred) or OPENAI_API_KEY to ~/.config/ingest-media/.env to unlock Whisper fallback."
 else
   echo "/ingest-media: ready."
 fi

@@ -62,7 +62,6 @@ def load_api_key(preferred: str | None = None) -> tuple[str, str] | tuple[None, 
 
     dotenv_paths = [
         Path.home() / ".config" / "ingest-media" / ".env",
-        Path.home() / ".config" / "watch" / ".env",  # legacy location, pre-rename
         Path.cwd() / ".env",
     ]
 
@@ -292,7 +291,7 @@ def transcribe_video(
         setup_py = Path(__file__).resolve().parent / "setup.py"
         raise SystemExit(
             "No Whisper API key available. Set GROQ_API_KEY (preferred) or OPENAI_API_KEY "
-            "in the environment or in ~/.config/ingest-media/.env (or legacy ~/.config/watch/.env). "
+            "in the environment or in ~/.config/ingest-media/.env. "
             f"Run `python3 {setup_py}` to configure."
         )
 
