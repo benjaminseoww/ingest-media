@@ -15,7 +15,8 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from download import download, is_url  # noqa: E402
+from download import download  # noqa: E402
+from orchestrate import orchestrate, render_article  # noqa: E402
 from frames import (  # noqa: E402
     MAX_FPS, auto_fps, auto_fps_focus, extract, extract_scene_change,
     format_time, get_metadata, parse_time, select_hero_frames,
@@ -26,13 +27,21 @@ from report import write_report  # noqa: E402
 from transcribe import filter_range, format_transcript, parse_vtt  # noqa: E402
 from whisper import load_api_key, transcribe_video  # noqa: E402
 
+MIN_FRAMES_PER_ITEM = 10
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(
         prog="ingest-media",
         description="Download a video, extract auto-scaled frames, and surface the transcript.",
     )
-    ap.add_argument("source", help="Video URL or local file path")
+    ap.add_argument("source", help="Video URL, article/post URL, or local file path")
+    ap.add_argument(
+        "--max-media",
+        type=int,
+        default=5,
+        help="For article/post URLs: process at most N media items (default 5)",
+    )
     ap.add_argument("--max-frames", type=int, default=80, help="Cap on frame count (default 80, hard max 100)")
     ap.add_argument("--resolution", type=int, default=512, help="Frame width in pixels (default 512)")
     ap.add_argument("--fps", type=float, default=None, help="Override auto-fps")
@@ -67,21 +76,10 @@ def main() -> int:
         help="Skip the dense 0-10s hook re-pass.",
     )
     args = ap.parse_args()
+    return run_ingest(args)
 
-    max_frames = min(args.max_frames, 100)
 
-    if args.out_dir:
-        work = Path(args.out_dir).expanduser().resolve()
-    else:
-        work = Path(tempfile.mkdtemp(prefix="ingest-media-"))
-    work.mkdir(parents=True, exist_ok=True)
-    print(f"[ingest-media] working dir: {work}", file=sys.stderr)
-
-    print(
-        "[ingest-media] downloading via yt-dlp…" if is_url(args.source) else "[ingest-media] using local file…",
-        file=sys.stderr,
-    )
-    dl = download(args.source, work / "download")
+def process_item(args, work: Path, dl: dict, source: str, max_frames: int) -> Path:
     video_path = dl["video_path"]
 
     meta = get_metadata(video_path)
@@ -216,8 +214,8 @@ def main() -> int:
     hero_frames = select_hero_frames(frames, pacing=pacing)
     report_path = write_report(
         out_path=work / "report.md",
-        source=args.source,
-        title=info.get("title") or Path(args.source).stem,
+        source=source,
+        title=info.get("title") or Path(source).stem,
         duration_seconds=full_duration,
         intent=args.intent,
         transcript_segments=transcript_segments,
@@ -231,7 +229,7 @@ def main() -> int:
     print()
     print("# ingest-media: video report")
     print()
-    print(f"- **Source:** {args.source}")
+    print(f"- **Source:** {source}")
     if info.get("title"):
         print(f"- **Title:** {info['title']}")
     if info.get("uploader"):
@@ -306,7 +304,78 @@ def main() -> int:
     print("---")
     print(f"_Report (ingest-ready): `{report_path}`_")
     print(f"_Work dir: `{work}` — delete when done._")
+    return report_path
 
+
+def split_frame_budget(max_frames: int, items: int) -> int:
+    """Per-item frame cap so a page with N videos costs about one video's worth."""
+    if items <= 1:
+        return max_frames
+    return max(MIN_FRAMES_PER_ITEM, max_frames // items)
+
+
+def run_ingest(args) -> int:
+    max_frames = min(args.max_frames, 100)
+
+    if args.out_dir:
+        work = Path(args.out_dir).expanduser().resolve()
+    else:
+        work = Path(tempfile.mkdtemp(prefix="ingest-media-"))
+    work.mkdir(parents=True, exist_ok=True)
+    print(f"[ingest-media] working dir: {work}", file=sys.stderr)
+
+    plan = orchestrate(args.source)
+    jobs = plan["jobs"]
+
+    if plan["kind"] != "page":
+        dl = download(jobs[0]["source"], work / "download")
+        process_item(args, work, dl, jobs[0]["source"], max_frames)
+        return 0
+
+    selected = jobs[: max(0, args.max_media)]
+    per_item = split_frame_budget(max_frames, len(selected))
+    status = {j["id"]: f"skipped (over --max-media {args.max_media})" for j in jobs[len(selected):]}
+    article_path = work / "article.md"
+
+    print()
+    print("# ingest-media: page")
+    print()
+    print(f"- **Page:** {plan['page_url']}")
+    if plan.get("title"):
+        print(f"- **Title:** {plan['title']}")
+    print(f"- **Article:** `{article_path}` (text with `[media-NN]` markers where each item appears)")
+    print(f"- **Media found:** {len(jobs)}; processing {len(selected)} at up to {per_item} frames each")
+    for job in jobs:
+        print(f"  - `{job['id']}` {job['extractor']} ({job['origin']}): {job['source']}")
+
+    for job in selected:
+        item_dir = work / job["id"]
+        print(f"[ingest-media] acquire {job['id']} via {job['extractor']}: {job['source']}", file=sys.stderr)
+        try:
+            dl = download(job["source"], item_dir / "download")
+        except SystemExit as exc:
+            status[job["id"]] = f"download failed: {exc}"
+            print(f"[ingest-media] {job['id']} skipped: {exc}", file=sys.stderr)
+            continue
+        print()
+        print(f"# ingest-media: {job['id']} (of {len(jobs)})")
+        report_path = process_item(args, item_dir, dl, job["source"], per_item)
+        status[job["id"]] = f"report → `{report_path.relative_to(work)}`"
+
+    article_path.write_text(render_article(plan, status), encoding="utf-8")
+
+    print()
+    print("---")
+    print("# ingest-media: page summary")
+    print()
+    for job in jobs:
+        print(f"- `{job['id']}`: {status.get(job['id'], 'not attempted')}")
+    print()
+    print(
+        f"_Read `{article_path}` for the post text. Each `[media-NN]` marker shows where that "
+        "item sits in the article; tie frames and transcripts back to the surrounding text._"
+    )
+    print(f"_Work dir: `{work}` — delete when done._")
     return 0
 
 

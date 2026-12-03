@@ -1,6 +1,6 @@
 ---
 name: ingest-media
-description: Ingest media (a video URL or local path) into Claude's context. Downloads it, extracts scene-change frames, pacing metrics (cuts/min, shot length) and a dense 0-10s hook microscope, and pulls a transcript from captions or Whisper. Produces a structured `report.md` and, after answering, optionally saves the analysis into your Obsidian vault (configurable via `$INGEST_MEDIA_VAULT_DIR`), framed by *why* the media was ingested. Other skills (link-summarizer, location-extractor) call it to pull in video, transcript and frames.
+description: Ingest media from a URL or local path (a video, or an article/post with embedded videos) into Claude's context. Downloads it, extracts scene-change frames, pacing metrics (cuts/min, shot length) and a dense 0-10s hook microscope, and pulls a transcript from captions or Whisper. Produces a structured `report.md` and, after answering, optionally saves the analysis into your Obsidian vault (configurable via `$INGEST_MEDIA_VAULT_DIR`), framed by *why* the media was ingested. Other skills (link-summarizer, location-extractor) call it to pull in video, transcript and frames.
 argument-hint: "<media-url-or-path> [why you're ingesting it]"
 allowed-tools: Bash, Read, AskUserQuestion
 homepage: https://github.com/benjaminseoww/ingest-media
@@ -84,6 +84,7 @@ Within a single session, you can skip Step 0 on follow-up `/ingest-media` calls 
 ## When to use
 
 - User pastes a video URL (YouTube, Vimeo, X, TikTok, Twitch clip, most yt-dlp-supported sites) and asks about it.
+- User pastes an article / blog / Substack URL that may contain several embedded videos.
 - User points at a local video file (`.mp4`, `.mov`, `.mkv`, `.webm`, etc.) and asks about it.
 - User types `/ingest-media <url-or-path> [question]`.
 - Another skill (e.g. link-summarizer, location-extractor) needs the video, transcript or frames behind a link.
@@ -103,6 +104,17 @@ Within a single session, you can skip Step 0 on follow-up `/ingest-media` calls 
 
 **Step 1 — parse the user input.** Separate the video source from any question the user asked. The question (or the user's prior stated interest) IS the intent — pass it to the script via `--intent`. Example: `/ingest-media https://youtu.be/abc what's the hook pattern?` → source = `https://youtu.be/abc`, intent = `what's the hook pattern?`. If no question is given, use a brief inferred intent ("general summary") so the report's TL;DR has a lens. The intent shapes how the report's TL;DR and entity/concept sections get filled at Step 4 — same video with intent "pricing tactics" vs "editing style" produces different reports.
 
+**Step 1.5 — orchestrate (inside `watch.py`, before acquire).** One link is not always one video. `scripts/orchestrate.py` classifies the source before anything downloads:
+
+- **Local file** or **dedicated media URL** (YouTube, Vimeo, TikTok, Twitch, … — a site-specific yt-dlp extractor that isn't a text-post site) → one item, same output as before.
+- **Page** — an unknown domain, or a text-post site whose URLs may or may not carry media (Substack, X/Twitter, Reddit, Tumblr, Instagram, Patreon, Facebook, Imgur, Kickstarter, Blogger) → the script reads it as an article:
+  - Article text comes from `<article>`/`<main>`, or the densest text block when neither exists. Substack posts (including custom domains) use the post's own body.
+  - Media items: the post's native upload (via a `yt-dlp -J` probe, or Substack's upload API), then every embedded player in document order (YouTube/Vimeo iframes, tweet/Instagram blockquotes, `<video>`, `og:video`), then any extra embeds yt-dlp's generic extractor finds. Audio-only files are dropped — the pipeline needs video.
+
+For a page, the work dir holds `article.md` plus `media-01/`, `media-02/`, … each with its own `frames/` and `report.md`. `article.md` is the post text with a `[media-NN]` marker where each item appeared and its outcome (report path, download failure, or skipped). The frame budget is split across items (`--max-frames` ÷ items, minimum 10 each); `--max-media N` (default 5) caps how many items are processed. A failed embed doesn't stop the others. A text-only post produces `article.md` and no media.
+
+When stdout has `# ingest-media: page`, Read `article.md` first, then every listed frame for every `media-NN`, and answer in the article's context ("the clip after the pricing section shows…"). Each `media-NN/report.md` is filled per Step 4.
+
 **Step 2 — run the ingest script.** Pass the source verbatim. Do not shell-escape it yourself beyond normal quoting:
 
 ```bash
@@ -113,7 +125,8 @@ Pass `--intent` whenever you have any signal from the user about why they want t
 
 Optional flags:
 - `--start T` / `--end T` — focus on a section. Accepts `SS`, `MM:SS`, or `HH:MM:SS`. When either is set, fps auto-scales denser (see "Focusing on a section" below).
-- `--max-frames N` — lower the cap for tighter token budget (e.g. `--max-frames 40`)
+- `--max-frames N` — lower the cap for tighter token budget (e.g. `--max-frames 40`). On a page with several videos this is the total, split across items.
+- `--max-media N` — for article/post URLs, process at most N media items (default 5)
 - `--resolution W` — change frame width in px (default 512; bump to 1024 only if the user needs to read on-screen text)
 - `--fps F` — override auto-fps (clamped to 2 fps max). Setting `--fps` disables scene-change sampling.
 - `--out-dir DIR` — keep working files somewhere specific (default: an auto-generated tmp dir)
